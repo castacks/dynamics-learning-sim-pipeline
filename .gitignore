@@ -5,7 +5,7 @@ artifacts/*
 runs/*
 !artifacts/.gitkeep
 .vscode/
-
+.DS_Store
 notebooks/play/*
 
 # Byte-compiled / optimized / DLL files

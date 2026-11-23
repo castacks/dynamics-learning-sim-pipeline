@@ -32,8 +32,6 @@ v
 accel
 steering
 ground_truth_pitch
-delta_v
-delta_yaw
 ```
 
 Nested objects and object-dtype arrays should be avoided. Semantic grouping is defined in `dataset_card.json`, not by nesting arrays inside the archive.
@@ -85,7 +83,6 @@ The schema declares semantic categories while the arrays remain flat:
     "action": ["accel", "steering"],
     "observation": [],
     "privileged_info": ["ground_truth_pitch"],
-    "target": ["delta_v", "delta_yaw"],
     "metadata": ["rollout_id", "timestep"]
   }
 }

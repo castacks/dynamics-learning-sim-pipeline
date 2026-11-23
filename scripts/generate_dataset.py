@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 from pipelines.dataset_generator import DatasetGenerator
+from data.preprocessing.dataset_splitter import DatasetSplitter
 
 def main():
     parser = argparse.ArgumentParser(
@@ -36,6 +37,12 @@ def main():
     try:
         generator = DatasetGenerator(config=config)
         generator.run_pipeline()
+        splitter = DatasetSplitter({
+            "dataset_dir": generator.output_dir,
+            "seed": config["split_params"]["seed"],
+            "holdout_fractions": config["split_params"]["holdout_fractions"],
+        })
+        splitter.run()
     except FileExistsError as e:
         print(f"\n[Pipeline Aborted] {e}")
         sys.exit(1)

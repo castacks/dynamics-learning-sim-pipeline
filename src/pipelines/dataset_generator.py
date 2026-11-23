@@ -3,7 +3,6 @@ Sampled parameters should get rounded to lower precision rather than long decima
 """
 import json
 from datetime import datetime, timezone
-import os
 from pathlib import Path
 import numpy as np
 from tqdm import tqdm
@@ -80,6 +79,7 @@ class DatasetGenerator:
         return combinations, sampled_vehicles, sampled_worlds
 
     def collect_rollout(self, vehicle: BaseVehicle, world: BaseWorld, steps: int) -> dict:
+        # TODO have the Generator take in a Simulator and Policy on initialization rather than hard-code
         backend = KBM(vehicle=vehicle)
         sim = Simulator(backend=backend, world=world, dt=self.dt)
         policy = SmoothNoisePolicy(dt=self.dt)
@@ -98,26 +98,16 @@ class DatasetGenerator:
             actions[i] = action
             next_states[i] = next_state
             state = next_state
-            
-        v_current = states[:, 3]
-        yaw_current = states[:, 2]
-        v_next = next_states[:, 3]
-        yaw_next = next_states[:, 2]
         
-        delta_yaw = np.arctan2(np.sin(yaw_next - yaw_current), np.cos(yaw_next - yaw_current))
-        
+        # TODO don't hardcode state indices and state keys, so that it's easy to swap out backend w/different state rep (should be more of a config defined by the backend or something).
         return {
             "x": states[:, 0],
             "y": states[:, 1],
             "yaw": states[:, 2],
-            "v": v_current,
+            "v": states[:, 3],
             "accel": actions[:, 0],
             "steering": actions[:, 1],
-            "delta_v": v_next - v_current,
-            "delta_yaw": delta_yaw,
             "ground_truth_pitch": states[:, 5],
-            "ground_truth_drag": np.full(steps, vehicle.drag_coeff),
-            "ground_truth_wheelbase": np.full(steps, vehicle.wheelbase)
         }
         
     def run_pipeline(self):
@@ -128,11 +118,11 @@ class DatasetGenerator:
         steps_per_rollout = self.gen_params["steps_per_rollout"]
         rollouts_per_config = self.gen_params["rollouts_per_config"]
         
-        keys = ["timestep", "rollout_id", "vehicle_dist_id", "vehicle_id", 
-                "world_dist_id", "world_id", "x", "y", "yaw", "v", 
-                "accel", "steering", "delta_v", "delta_yaw", "ground_truth_pitch", 
-                "ground_truth_drag", "ground_truth_wheelbase"]
+        # TODO shouldn't be hard-coding
+        keys = ["timestep", "rollout_id", "x", "y", "yaw", "v",
+                "accel", "steering", "ground_truth_pitch"]
         all_data = {k: [] for k in keys}
+        rollouts = {}
         
         current_rollout_id = 0
         total_expected_rollouts = len(combinations) * rollouts_per_config
@@ -148,11 +138,12 @@ class DatasetGenerator:
                     rollout_data["timestep"] = np.arange(steps_per_rollout)
                     rollout_data["rollout_id"] = np.full(steps_per_rollout, current_rollout_id)
                     
-                    rollout_data["vehicle_dist_id"] = np.full(steps_per_rollout, config_combo["vehicle_dist_id"])
-                    rollout_data["vehicle_id"] = np.full(steps_per_rollout, config_combo["vehicle_id"])
-                    
-                    rollout_data["world_dist_id"] = np.full(steps_per_rollout, config_combo["world_dist_id"])
-                    rollout_data["world_id"] = np.full(steps_per_rollout, config_combo["world_id"])
+                    rollouts[str(current_rollout_id)] = {
+                        "vehicle_id": int(config_combo["vehicle_id"]),
+                        "vehicle_dist_id": int(config_combo["vehicle_dist_id"]),
+                        "terrain_id": int(config_combo["world_id"]),
+                        "terrain_dist_id": int(config_combo["world_dist_id"]),
+                    }
                     
                     for k in keys:
                         all_data[k].append(rollout_data[k])
@@ -166,6 +157,9 @@ class DatasetGenerator:
             
         np.savez_compressed(self.output_dir / "dataset.npz", **all_data)
         print(f"Done! Saved to {self.output_dir / 'dataset.npz'}")
+
+        with (self.output_dir / "rollouts.json").open("w") as file:
+            json.dump(rollouts, file, indent=4)
         
         total_samples = len(all_data['v'])
         
@@ -174,12 +168,14 @@ class DatasetGenerator:
             sampled_worlds=sampled_worlds, 
             total_samples=total_samples, 
             total_rollouts=current_rollout_id, 
-            feature_keys=keys
+            feature_keys=keys,
+            rollouts=rollouts,
         )
         print("Dataset card saved successfully.")
 
-    def _save_dataset_card(self, sampled_vehicles: dict, sampled_worlds: dict, 
-                           total_samples: int, total_rollouts: int, feature_keys: list):
+    def _save_dataset_card(self, sampled_vehicles: dict, sampled_worlds: dict,
+                           total_samples: int, total_rollouts: int,
+                           feature_keys: list, rollouts: dict):
         """Internal method to generate and save the dataset provenance."""
         card = {
             "metadata": self.config["metadata"],
@@ -195,10 +191,23 @@ class DatasetGenerator:
                 "type": "SmoothNoisePolicy",
                 "description": "Temporally correlated noise using sum of sine waves to prevent instantaneous gradient averaging and excite lateral dynamics.",
                 "params": {
+                    # TODO don't hardcode the collection policy params
                     "max_accel": 3.0,
                     "max_steer": 0.5,
                     "dt": self.dt
                 }
+            },
+            # TODO: Eventually, this also shouldn't be hardcoded, it should either be from a config or come from the backend dynamics model 
+            "schema": {
+                "state": ["x", "y", "yaw", "v"],
+                "action": ["accel", "steering"],
+                "observation": [],
+                "privileged_info": ["ground_truth_pitch"],
+                "metadata": ["rollout_id", "timestep"],
+                "extra_fields": [key for key in feature_keys if key not in {
+                    "x", "y", "yaw", "v", "accel", "steering",
+                    "rollout_id", "timestep"
+                }]
             },
             "mappings": {
                 "vehicle_distributions": self.config["vehicle_dists"],
@@ -219,14 +228,6 @@ class DatasetGenerator:
                         "freq_y": w_info["instance"].fy
                     } for w_id, w_info in sampled_worlds.items()
                 }
-            },
-            "schema": {
-                "metadata_columns": ["timestep", "rollout_id", "vehicle_dist_id", "vehicle_id", "world_dist_id", "world_id"],
-                "global_states": ["x", "y", "yaw"],
-                "observables": ["v", "accel", "steering"],
-                "targets": ["delta_v", "delta_yaw"],
-                "ground_truths": ["ground_truth_pitch", "ground_truth_drag", "ground_truth_wheelbase"],
-                "raw_features_list": feature_keys
             }
         }
         

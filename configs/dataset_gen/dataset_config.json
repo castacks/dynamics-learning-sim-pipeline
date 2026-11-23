@@ -1,15 +1,28 @@
 {
     "metadata": {
-        "dataset_name": "testing_config_extracted_pipeline",
-        "description": "V1.2 Introduces Rounding of Params Over V1.1",
+        "dataset_name": "testing_simulator_dataset_artifact",
+        "description": "Combined preprocessing and generation into single step. Should conform to docs/dataset_artifact_contract",
         "author": "Trevor Chartier",
-        "version": "1.2"
+        "version": "1.0"
     },
     "generation_params": {
         "dt": 0.05,
         "steps_per_rollout": 1000,
-        "data_dir_name": "data/raw/",
+        // TODO: move data_dir_name to metadata? or somewhere other than generation params
+        "data_dir_name": "datasets/raw/", 
         "rollouts_per_config": 20
+    },
+    "split_params": {
+        "seed": 42,
+        "holdout_fractions": {
+            "vehicle_dists": 0.0,
+            "terrain_dists": 0.0,
+            "in_dist_vehicles": 0.3,
+            "in_dist_terrains": 0.3,
+            "in_domain_vt_combos": 0.3,
+            "in_domain_rollouts_val": 0.15,
+            "in_domain_rollouts_test": 0.15
+        }
     },
     "vehicle_dists": {
         "0": {"wheelbase_range": [0.30, 0.35], "drag_range": [0.08, 0.12], "num_samples": 2},

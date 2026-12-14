@@ -16,7 +16,10 @@ class Simulator:
         else:
             self.state = np.zeros(7, dtype=np.float64)
 
-        pitch, roll = self.world.get_pitch_roll(self.state[0], self.state[1])
+        _, roll = self.world.get_pitch_roll(self.state[0], self.state[1])
+        pitch = self.world.get_pitch_along_heading(
+            self.state[0], self.state[1], self.state[2]
+        )
         self.state[4] = roll
         self.state[5] = pitch
 
@@ -27,7 +30,10 @@ class Simulator:
 
         # Query the world with new position to update new pitch, roll
         x_next, y_next = next_state[0], next_state[1]
-        pitch_next, roll_next = self.world.get_pitch_roll(x_next, y_next)   
+        _, roll_next = self.world.get_pitch_roll(x_next, y_next)
+        pitch_next = self.world.get_pitch_along_heading(
+            x_next, y_next, next_state[2]
+        )
         next_state[4] = roll_next
         next_state[5] = pitch_next
 

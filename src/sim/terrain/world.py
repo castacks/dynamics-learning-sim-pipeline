@@ -11,8 +11,31 @@ class BaseWorld(ABC):
 
     @abstractmethod
     def get_pitch_roll(self, x: float, y: float, eps: float = 1e-3) -> tuple[float, float]:
-        """Returns (pitch, roll) in radians at position (x, y)."""
+        """Return global-x pitch and global-y roll in radians at (x, y)."""
         pass
+
+    def get_pitch_along_heading(
+        self,
+        x: float,
+        y: float,
+        yaw: float,
+        eps: float = 1e-3,
+    ) -> float:
+        """Return the terrain pitch measured along a vehicle heading.
+
+        Args:
+            x: Vehicle x-position in world coordinates.
+            y: Vehicle y-position in world coordinates.
+            yaw: Vehicle heading in world coordinates, in radians.
+            eps: Forward distance used to estimate the terrain slope.
+
+        Returns:
+            Terrain pitch in radians using the existing pitch sign convention.
+        """
+        forward_x = x + eps * np.cos(yaw)
+        forward_y = y + eps * np.sin(yaw)
+        slope = (self.get_height(forward_x, forward_y) - self.get_height(x, y)) / eps
+        return float(-np.arctan(slope))
 
 
 class FlatWorld(BaseWorld):
